@@ -1,6 +1,6 @@
 # StaffBook — Project Progress & AI Handover
 
-Last updated: 11 December 2026
+Last updated: 16 December 2026
 
 ## 1. Project overview
 
@@ -132,13 +132,20 @@ The migration was applied manually through the **Supabase SQL Editor** (not Supa
 
 ## 8. Current development stage
 
-Initial database deployment and core manual SQL verification completed. **The application is not yet production-ready.**
+Initial database deployment, core manual SQL verification, and Next.js Supabase integration completed.
+
+- Task 19 - Verified installed versions of `@supabase/supabase-js` 2.120.1 and `@supabase/ssr` 0.12.7 with Next.js 16.5.1.
+- Task 20 - Verified both public variable formats in ignored `.env.local` and confirmed trackable `.env.example` contains both variable names. Live credentials were not tested.
+- Task 21 - Added browser and request-scoped server clients in `src/lib/supabase/`, plus a `getClaims()` session refresh utility wired to `src/proxy.ts`. No login UI, redirects, or access enforcement yet.
+- TypeScript, ESLint, and production build passed. Local matcher and simulated cookie refresh checks passed, including request forwarding, response cookies, and cache headers. Live session refresh remains unverified.
+
+ **The application is not yet production-ready.**
 
 ### Validation summary & remaining pending work
 
 - **Completed (Manual SQL Editor, `ROLLBACK` test transactions):** Deployment of all 8 tables, 12 RPCs, 4 views, RLS/`FORCE RLS`, and core functional + simulated cross-owner/`anon` checks (detailed in `DATABASE_TEST_PLAN.md`).
 - **Pending before production readiness:**
-  1. Actual Supabase Auth / PostgREST API authentication verification (real owner login, verifying `ENABLE_SIGNUP = false`, and Next.js client integration).
+  1. Actual Supabase Auth / PostgREST API authentication verification (real owner login, verifying `ENABLE_SIGNUP = false`, and live session refresh).
   2. Comprehensive negative/boundary tests (`NaN`/`Infinity`/`<= 0` rejections, retroactive/future-date rejections, column-level `UPDATE` restrictions, idempotency payload mismatch rejection, immutable payment trigger tests, branch deactivation guard, archived-gap attendance blocking).
   3. Concurrent database operations (`rpc_mark_all_full` vs transfer/archive, concurrent branch deactivation vs employee assignment, concurrent payment retries).
   4. Future-dated wage scheduling (`v_employees_current` isolation and Cases C/D) and mid-month transfer branch-reporting verification (`All Branches` vs single-branch non-double-counting, unmarked-only months, `v_pending_salary_reminders`).
@@ -147,7 +154,7 @@ Initial database deployment and core manual SQL verification completed. **The ap
 
 ## 9. Remaining development roadmap
 
-- Verify Supabase Auth settings (`ENABLE_SIGNUP = false`) and connect Next.js to Supabase (`@supabase/supabase-js`, `@supabase/ssr`) when approved.
+- Verify Supabase Auth settings (`ENABLE_SIGNUP = false`) and test real owner authentication, session refresh, and PostgREST access when approved.
 - Complete pending API auth, negative, concurrency, future-dated wage, and backup/restoration tests.
 - Implement responsive application layout.
 - Implement branch management.
