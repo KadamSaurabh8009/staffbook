@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { businessUser, passwordSubject } from "@/lib/supabase/identity";
 
 const inputStyle =
-  "mt-2 h-12 w-full rounded-xl border border-stone-300 bg-transparent px-4 text-base focus:border-red-500 focus:outline-2 focus:outline-offset-2 focus:outline-red-500 dark:border-stone-600";
+  "mt-2 h-12 w-full rounded-xl border border-control bg-transparent px-4 text-base focus:border-focus focus:outline-2 focus:outline-offset-2 focus:outline-focus";
 
 function signInError(status?: number, code?: string) {
   if (status === 429) return "Too many attempts. Please wait a few minutes and try again.";
@@ -83,7 +83,7 @@ export default function LoginForm() {
             aria-controls="password"
             aria-label={visible ? "Hide password" : "Show password"}
             onClick={() => setVisible(!visible)}
-            className="absolute right-1 bottom-1 h-10 cursor-pointer rounded-lg px-3 text-sm font-semibold text-red-800 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-500 dark:text-red-300 dark:hover:bg-stone-800"
+            className="absolute right-1 bottom-1 h-10 cursor-pointer rounded-lg px-3 text-sm font-semibold text-red-800 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-focus dark:text-red-300 dark:hover:bg-stone-800"
           >
             {visible ? "Hide" : "Show"}
           </button>
@@ -95,7 +95,7 @@ export default function LoginForm() {
       <button
         type="submit"
         disabled={loading}
-        className="mt-2 h-12 w-full cursor-pointer rounded-xl bg-[#ff907f] font-semibold text-[#421b18] hover:bg-[#ff8270] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-red-500 disabled:cursor-wait disabled:opacity-75"
+        className="mt-2 h-12 w-full cursor-pointer rounded-xl bg-primary font-semibold text-on-primary hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus disabled:cursor-wait disabled:opacity-75"
       >
         {loading ? "Signing in..." : "Sign in"}
       </button>

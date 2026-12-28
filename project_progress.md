@@ -177,6 +177,39 @@ Initial database deployment, core manual SQL verification, and Next.js Supabase 
 - Removed the temporary CLI, recovery probe, flag and verification UI. ESLint and the production build passed. Standalone TypeScript passed after the build generated missing route types. Installation peer warnings did not recur during lint. No live tests repeated.
 - Pending checks include authenticated cross-owner isolation, owner-ID rejection, branch creation and retrieval, automatic browser renewal, retained-token behavior after logout, expired or reused links and mobile flows.
 
+- Task 23.2 (28 December 2026) - Added semantic light/dark tokens, shared original StaffBook logo and keyboard-accessible theme toggle on authentication pages. CSS follows system appearance until an explicit light or dark choice is saved in localStorage (staffbook-theme). Root initialization applies that choice before hydration. No authentication or security configuration changes.
+- TypeScript, ESLint and production build passed. Headless Edge on the locally served production forgot-password HTML at 320px verified system changes, Tab focus, Enter and Space activation, reload persistence and explicit override with no observed runtime errors. Sampled text contrast exceeded 6:1 and focus contrast exceeded 6:1. Physical-device and screen reader review remain manual.
+- Task 23.3 - Moved Today (/) into the protected route group alongside /sheet, /employees, /summary and /settings. Added a shared shell with one navigation definition, existing logo, theme toggle and secure logout. Layout and each page independently call requireUser() under Suspense. Authentication pages remain separate. Module content is placeholder-only.
+- TypeScript, ESLint and production build passed. Offline checks with mocked Supabase responses verified the layout, all five pages, Proxy redirects and authentication route handling for owner, anonymous, recovery, mixed-method, denied and authorization error scenarios. Browser navigation and logout/Back checks remain manual. Responsive sidebar, mobile navigation and header styling follow in Task 23.4.
+- Task 23.3.1 - Reproduced the uncached requireUser() insight on each page in Next.js development. The shared layout boundary did not cover sibling transitions. Added segment loading.tsx boundaries with a shared status fallback and a non-sensitive layout fallback. Request-time checks remain unchanged.
+- Headless Edge with a loopback Supabase fixture passed all 20 directed client-side transitions with no observed insights or runtime errors. Loading UI appeared on all five destinations. Six offline authorization scenarios, TypeScript, ESLint and production build passed. Local reproduction showed one insight per route. Confirm both entries from the original browser session are clear manually.
+
+- Task 23.4 - Added shared responsive navigation (240px sidebar at 1024px and above, fixed bottom bar below), active section links, skip link, safe-area padding and header with existing branding, theme toggle and logout. No auth changes.
+- TypeScript, ESLint, production build, six mocked authorization scenarios and 15 pathname checks passed. Edge on the development server with a local fixture passed layout checks at 320, 375, 768, 1024 and 1440px in both themes. Verified link activation on desktop and mobile, keyboard focus and long-content clearance. The floating Next.js development badge can cover Today on mobile. Move it in DevTools for visual review. Physical safe-area and screen reader checks remain manual.
+
+- Task 23.5 - Added a disabled Branch selector marked "Not available yet", compact theme control and Owner disclosure with Settings and the existing mounted logout component. Mobile uses a second row for Branch. No business reads or authentication changes.
+- Headless Edge with a local Supabase fixture passed both themes at 320, 375, 768, 1024 and 1440px, keyboard and outside dismissal, focus restoration, Settings navigation, theme switching and local sign-out redirect. Six simulated authorization scenarios, TypeScript, ESLint and production build passed. Screen reader and physical device checks remain manual.
+
+- Task 23.6 - Added reusable PageHeader and EmptyState components to all five protected pages. Placeholders describe unavailable features without asserting database contents. Removed the shared content width cap and styled both loading messages without changing authorization or Suspense boundaries.
+- TypeScript, ESLint, production build and six offline authorization scenarios passed. Edge with a local fixture verified all five pages at 320, 375, 768, 1024 and 1440px in both themes, one visible page heading per route, active navigation, content clearance and skip-link focus. At 1920px the content card had 1614px of inner width. Physical device and screen reader review remain manual.
+
+### Task 23.8 - Application shell complete
+
+All Task 23 implementation subtasks are approved. The owner passed all 10 manual acceptance checks on the local production build.
+
+1. Unauthenticated access redirected to login.
+2. Owner login opened Today.
+3. All five navigation destinations worked.
+4. Active navigation highlighted the correct destination.
+5. Refreshing a protected page preserved authentication.
+6. Light and dark themes worked and persisted.
+7. The Owner menu opened, closed and navigated to Settings.
+8. Desktop and mobile headers were visually consistent.
+9. Mobile bottom navigation was accessible.
+10. Logout succeeded and protected pages required login again.
+
+These owner results are separate from the earlier automated browser checks with local fixtures and simulated authorization scenarios. The five modules still show placeholders. The branch selector remains disabled pending Task 24.
+
  **The application is not yet production-ready.**
 
 ### Validation summary & remaining pending work
@@ -193,8 +226,7 @@ Initial database deployment, core manual SQL verification, and Next.js Supabase 
 ## 9. Remaining development roadmap
 
 - Complete remaining session, isolation, negative, concurrency, future-dated wage, and backup/restoration tests.
-- Implement responsive application layout.
-- Implement branch management.
+- Next milestone: Task 24 — Branch Management.
 - Implement employee management.
 - Implement daily attendance.
 - Implement monthly attendance matrix.

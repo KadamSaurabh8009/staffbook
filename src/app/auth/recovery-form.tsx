@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 import { requestReset, resetPassword } from "./actions";
 
-const input = "mt-2 h-12 w-full rounded-xl border border-stone-300 bg-transparent px-4 text-base focus:outline-2 focus:outline-offset-2 focus:outline-red-500 dark:border-stone-600";
+const input = "mt-2 h-12 w-full rounded-xl border border-control bg-transparent px-4 text-base focus:outline-2 focus:outline-offset-2 focus:outline-focus";
 const link = "font-semibold text-red-800 underline-offset-4 hover:underline focus-visible:outline-2 dark:text-red-300";
 
 function Password({ name, label }: { name: string; label: string }) {
@@ -71,7 +71,7 @@ export default function RecoveryForm({ mode }: { mode: "request" | "reset" | "in
           )}
           {state && <p role="alert" className="text-red-800 dark:text-red-300">{messages[state]}</p>}
           <button type="submit" disabled={pending}
-            className="h-12 w-full cursor-pointer rounded-xl bg-[#ff907f] text-base font-semibold text-[#421b18] hover:bg-[#ff8270] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-red-500 disabled:cursor-wait disabled:opacity-75">
+            className="h-12 w-full cursor-pointer rounded-xl bg-primary text-base font-semibold text-on-primary hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus disabled:cursor-wait disabled:opacity-75">
             {pending ? "Please wait..." : request ? "Send reset link" : "Update password"}
           </button>
         </form>

@@ -20,7 +20,7 @@ export default function LogoutButton() {
       <button
         type="submit"
         disabled={pending}
-        className="cursor-pointer rounded-xl bg-[#ff907f] px-5 py-3 font-semibold text-[#421b18] focus-visible:outline-2 focus-visible:outline-offset-4 disabled:cursor-wait disabled:opacity-70"
+        className="cursor-pointer rounded-xl bg-primary px-5 py-3 font-semibold text-on-primary focus-visible:outline-2 focus-visible:outline-offset-4 disabled:cursor-wait disabled:opacity-70"
       >
         {pending ? "Logging out..." : "Logout"}
       </button>

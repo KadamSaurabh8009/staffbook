@@ -21,8 +21,20 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        {/* Apply only an explicit preference before paint. CSS handles system mode. */}
+        <script dangerouslySetInnerHTML={{ __html: `
+          try {
+            const theme = localStorage.getItem("staffbook-theme");
+            if (theme === "light" || theme === "dark") {
+              document.documentElement.dataset.theme = theme;
+            }
+          } catch {}
+        ` }} />
+      </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );
