@@ -3,7 +3,7 @@
 **Target Migration:** `supabase/migrations/20261209000100_initial_schema.sql`  
 **Reference Specs:** `PROJECT_SPEC.md`, `DATABASE_DESIGN.md`  
 **Deployment Method:** Executed manually via **Supabase SQL Editor** (not via Supabase CLI)  
-**Overall Validation Status:** Initial manual SQL deployment and core happy-path/isolation verification completed inside `ROLLBACK` transactions; comprehensive negative tests, concurrency tests, future-dated wage scheduling, actual API authentication, and backup/restoration tests remain **Pending**. Not yet production-ready.
+**Overall Validation Status:** Core SQL checks, manual owner authentication and anonymous API read denials passed. Authenticated API integration and other production checks remain pending. See section 13.
 
 ---
 
@@ -18,7 +18,7 @@
 
 ### 1.2 Test Scope Rules
 - All manual database tests performed so far ran in the Supabase SQL Editor using temporary test data inside transactions ending with `ROLLBACK`.
-- **Actual Supabase Auth API / PostgREST end-to-end testing** (real JWT login, public sign-up disabled verification, Next.js client calls), **comprehensive negative/edge tests**, **concurrent database operations**, **future-dated wage scheduling**, and **backup/restoration testing** remain **Pending**.
+- **Authenticated PostgREST tests (section 13)**, **comprehensive negative/edge tests**, **concurrent database operations**, **future-dated wage scheduling**, and **backup/restoration testing** remain **Pending**.
 
 ---
 
@@ -134,7 +134,7 @@
 | --- | --- | --- | --- | --- |
 | **SEC-01** | Anonymous role (`anon`) permission verification | Verify `anon` table/view/function permissions. | `anon` has zero access and cannot read or mutate domain objects. | **Passed** *(Manual SQL, ROLLBACK)* |
 | **SEC-02** | Cross-owner read isolation (simulated authenticated identity) | Simulate a second `authenticated` user (`auth.uid()`) in SQL and query domain tables/views. | Returns 0 rows across owner-scoped tables and `security_invoker` views. | **Passed** *(Manual SQL, ROLLBACK)* |
-| **SEC-03** | Actual Supabase Auth API / PostgREST end-to-end auth | Authenticate real owner via Supabase Auth API, verify `ENABLE_SIGNUP = false`, test unauthenticated API calls and real JWT RPC calls. | Owner JWT succeeds; unauthenticated/signup attempts fail. | **Pending** |
+| **SEC-03** | Live Auth and PostgREST | See section 13 for test evidence and procedures. | Verify settings, owner access and anonymous denial. | **Partial** (owner Data API tests pending) |
 | **SEC-04** | Cross-owner write, RPC & composite FK rejection tests | As Owner B, attempt RPC calls and forged `owner_id` inserts referencing Owner A's `branch_id`/`employee_id`/`payment_id`. | All rejected; 0 rows mutated. | **Pending** |
 | **SEC-05** | Direct write denials on controlled tables | As `authenticated`, attempt direct `INSERT`/`UPDATE`/`DELETE` on `employees`, `employee_branch_history`, `employee_wage_history`, `salary_payments`, `attendance_audit_log`, and `DELETE` on `owner_settings`/`branches`. | All fail with `permission denied`. | **Pending** |
 | **SEC-06** | Column-level privilege enforcement on `owner_settings` & `branches` | As `authenticated`, attempt `UPDATE branches SET is_active = false`, `UPDATE owner_settings SET currency = 'USD'`, or `INSERT` specifying `id`/`created_at`/`updated_at`. | All fail with `permission denied`. | **Pending** |
@@ -147,3 +147,198 @@
 | --- | --- | --- | --- | --- |
 | **BKP-01** | Full 8-table versioned JSON export (BR-12) | Export all 8 tables (`owner_settings`, `branches`, `employees`, `employee_branch_history`, `employee_wage_history`, `attendance`, `salary_payments`, `attendance_audit_log`) excluding auth secrets. | Complete, consistent JSON snapshot with no credentials or service-role keys. | **Pending** |
 | **BKP-02** | Administrative SQL restoration dry-run | Restore exported data into an isolated staging schema/project in strict FK order and verify row counts and salary totals. | Clean restore with zero constraint violations and matching payroll totals. | **Pending** |
+
+## 13. Task 22.6 authentication and Data API checks (18 December 2026)
+
+### Evidence and scope
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Owner authentication | Passed manually | Owner reports 9/9 route tests and 10/10 logout tests passed. Live password recovery, login, persistence on reload, redirects and device-specific logout worked without runtime errors. |
+| Live Auth settings | Passed | Publishable key only, GET /auth/v1/settings returned 200. Email enabled, signup and anonymous sign-ins disabled. No signup attempt. |
+| Anonymous Data API | Passed for 14 reads | No user session. GET with limit=0 on all eight domain tables and all four reporting views, plus GET of staffbook_today_kolkata and rpc_get_monthly_salary_summary (December 2026, limit=0). Every request returned 401 and PostgreSQL 42501. No business data retrieved. This tests grants, not authenticated cross-owner RLS. |
+| Local regression | Passed with simulated Auth | Production HTTP requests verified protected home, POST logout, local scope, cookie expiry, failure redirect, anonymous routes and recovery denial. Mock SDK network responses verified refresh and cookie forwarding, no-store on refresh, OTP/recovery rejection, PKCE exchange, reset, sign-out and replay rejection. No live reset or logout initiated by these tests. |
+| Static review and build | Passed checks with authorization findings below | TypeScript, ESLint and production build passed. No privileged key found in reviewed auth source or built browser chunks. The SDK checks a key prefix. Local environment file ignored and untracked. No shared server client, cached identity or sensitive application logging found in reviewed paths. Infrastructure logs were not audited. |
+
+### Historical Task 22.6.2 Stage B evidence review (updated 24 December 2026)
+
+The owner confirmed all eight workflows and observed all required stages. Shared output directly verified PASSWORD and protected-page access. The terminal was restarted and other detailed values are unavailable. No renewed or recovery method, mixed-method flag, sameToken, sameSession, session validity or logout flag is inferred. Temporary diagnostics were removed in 22.6.3. See section 14 before deployment.
+
+### Authorization findings requiring review
+
+- BR-13 is not independently enforced. The application validates password authentication, role, non-anonymous status and matching verified user ID, but has no designated owner check. The migration assumes administrative provisioning and disabled signup. Another valid password account could enter the app and create its own rows. This does not establish access to existing owner rows.
+- RLS compares owner_id with auth.uid(). The reviewed policies and business RPC checks do not require a password sign-in or live session. The app isolates recovery in a separate request-scoped client, but a valid authenticated recovery token with the owner's subject may have owner API privileges. This is a source finding, not a live exploit result.
+- Local logout clears cookies and requests revocation. [Supabase sign-out](https://supabase.com/docs/guides/auth/signout) allows issued access tokens to remain valid until expiry. A fresh signed-out request and immediate rejection of a previously issued token are distinct requirements.
+- Before production, review explicit owner authorization and session-method checks across server guards, policies and privileged RPCs. Decide if immediate database revocation is required. No enforcement changes made.
+
+### Pending live checks (development project only)
+
+Use an approved temporary local test harness with the existing request-scoped client and publishable key. No harness is deployed. Sign in only through StaffBook. Never copy or log session material, identifiers or row contents. Report pass/fail and sanitized status only. Do not use SQL Editor as evidence of API authorization.
+
+1. **Owner reads and RLS.** For the original equal-ID mapping only, verify the owner through requireUser(). Run the following read-only checks inside the authenticated server request. An empty successful response proves permission only. Without a known foreign fixture, zero foreign rows is inconclusive. SEC-02 remains SQL simulation only.
+
+```ts
+const user = await requireUser();
+const db = await createClient();
+for (const table of ["branches", "employees"]) {
+  const own = await db.from(table).select("id,owner_id").limit(1);
+  if (own.error || own.data.some(row => row.owner_id !== user.id)) {
+    throw new Error("Owner read failed");
+  }
+  const foreign = await db.from(table).select("id", { head: true, count: "exact" })
+    .neq("owner_id", user.id);
+  if (foreign.error || foreign.count !== 0) throw new Error("Isolation check failed");
+}
+const report = await db.rpc("rpc_get_monthly_salary_summary",
+  { p_salary_month: "2026-12-01" }, { get: true }).limit(0);
+if (report.error) throw new Error("Report access failed");
+```
+
+2. **Token refresh.** Keep the owner signed in beyond the configured access-token lifetime. Repeat step 1. Verify a successful refresh in Auth events and unchanged identity in memory. Reload alone does not prove renewal.
+3. **After logout.** Sign out in that browser. Verify Back and direct navigation require login. Repeat the anonymous branch read from a fresh client in that browser, expecting 401/42501. A guard redirect alone does not test PostgREST. Do not retain or replay real credentials.
+4. **Recovery.** In a separate signed-out browser, initiate recovery through StaffBook. Before submission verify that / redirects to /login. The real recovery session exists only inside the reset action. An approved test-only server probe must use that same client after exchange and identity validation, before update, to attempt a zero-row branch read and read-only reporting RPC. Require business authorization false, no visible rows and explicit RPC denial. A zero-row request alone cannot prove RLS. Do not expose the session or change the password for this probe. Always sign out locally and clear temporary recovery state. Pending separate approval for this live recovery run.
+5. **Cross-owner limits.** No additional accounts or real foreign IDs. Full two-account isolation remains untested. Do not create a second account to complete it.
+
+### Branch write protocol (not run, approval required for test and cleanup)
+
+- Separate HTTP calls commit independently. SQL Editor ROLLBACK cannot undo a Data API write. Branch DELETE is not granted to authenticated users. Do not start without explicit approval for fixture creation and exact cleanup by the development project administrator.
+- Generate two unique names with a fresh UUID suffix, SB22-6-valid-<uuid> and SB22-6-forged-<uuid>. Confirm neither exists. Use the verified owner client only, never a privileged API key.
+- POST /rest/v1/branches with Prefer: return=representation and only owner_id (verified user ID) and name (valid fixture). Require 201 and one matching row. Keep its ID in memory. GET by that ID and confirm owner and name. Never assign employees or modify existing rows.
+- Repeat the insert once with the forged name and a fresh random UUID as owner_id. Expect 403/42501 from WITH CHECK. A foreign-key failure does not prove RLS. Stop on unexpected results, including timeout. Do not retry an ambiguous insert.
+- Cleanup even on failure. The administrator must reconcile both exact names, expected owner IDs and returned IDs against the preflight, including any unexpected insert. In a new explicit SQL transaction lock only confirmed test rows, verify no references or unexpected changes, and delete only those fixtures by exact ID, owner and name. Verify affected count and absence before committing. Roll back on mismatch and escalate for review. Do not disable constraints or delete dependencies. Recheck absence after commit. Without approved cleanup, skip writes entirely.
+
+## 14. Task 22.6.3 release gates (24 December 2026)
+
+Local static comparison passed for policy inventory, view modes, original ACL statements, RPC and privileged trigger bodies outside authorization, and the unchanged initial migration. SQL syntax and runtime permissions have not been validated by PostgreSQL.
+
+**Historical checkpoint. See section 16 for current evidence and remaining gates.** No migration, SQL tests or live Auth/API
+tests were executed during preparation. No branch creation is approved.
+
+### Mandatory before any migration execution
+
+1. Under separate approval use a short-lived, server-only development observer with
+   the existing scoped client. Inspect verified getClaims results only. Record
+   classifications and boolean predicates only. Never persist raw tokens, keys,
+   identifiers or claim payloads. Remove the observer and revalidate afterward.
+2. Confirm password login and a genuine TOKEN_REFRESHED event, including the resulting
+   method format, password-only decision, non-anonymous boolean, verified subject
+   continuity, session ID validity and continuity, and updated expiry. An ordinary
+   reload or a successful page render alone cannot prove renewal.
+3. In a separate signed-out browser, the owner manually initiates PKCE recovery.
+   Inspect verified claims immediately after exchange and after update before local
+   sign-out. Record whether the SDK returned a new token, whether the same session
+   remained, mixed-method detection and password-only denial at each point. Document
+   absent or unchanged token outcomes explicitly. Never assume a recovery marker.
+   Verify normal password re-login. Stop if recovery could satisfy the candidate
+   predicate, the refreshed owner fails it, or evidence is incomplete.
+4. Under separate administrative approval verify session ownership, expiry and
+   revocation using boolean-only observations, and confirm the Auth schema and ACLs
+   in the operations guide. A removed cookie does not establish session revocation.
+
+### SQL rehearsal and post-deployment checks (all pending)
+
+- Use [the single-transaction fixture](supabase/tests/owner_session_security.sql)
+  as specified in [the runbook](supabase/OWNER_SECURITY.md). It simulates claims
+  against an existing session without printing IDs, checks malformed and forged
+  context, all eight tables, four views, 12 RPC denial paths, a disabled registry,
+  ordinary password resolution and restricted registry grants. It ends in ROLLBACK.
+  No simulated result establishes real JWT issuance. A random subject with an
+  unmatched session is not a second real account. Re-run prior SQL functional tests
+  only with valid session context. Preserve the unapproved branch-test restriction.
+- After separate deployment approval verify the boolean RPC returns true for a live
+  authorized owner, false for recovery and denied identities, and denies anonymous
+  execution. Repeat the section 13 reads, reporting RPC, direct anonymous requests,
+  real token renewal, logout and independent-device tests. Check recovery with an
+  approved probe inside the actual isolated session, never by exporting credentials.
+  Expect no visible table/view records and reporting RPC denial. Use a known existing
+  owner row where available. Empty tables alone cannot prove isolation.
+- Confirm cookie clearing separately from revocation. Verify fresh signed-out denial,
+  the revoked session's absence and continued authorization in browser B. Recheck
+  query plans with EXPLAIN on reads only and measure bulk trigger cost in an approved
+  rollback rehearsal. Do not run EXPLAIN ANALYZE on production mutations.
+- Require separate approval for any business mutation or new account. No production
+  readiness sign-off until these checks and application cutover are complete.
+
+## 15. Task 22.6.4A focused review (24 December 2026)
+
+- Static checks passed for the 12 RPC guard placements and negative-call arities,
+  both privileged attendance triggers, 15 policies, eight forced-RLS tables, four
+  invoker views, positive/negative fixture coverage and rollback endings. TypeScript,
+  lint and the production build passed. No SQL was executed or parsed by PostgreSQL.
+  Both [catalog checks](supabase/tests/owner_security_catalog.sql) and
+  [fixture tests](supabase/tests/owner_session_security.sql) remain unexecuted.
+- Controlled local tests of the focused observer passed for disabled/default and
+  production modes, refresh event filtering, listener release, malformed/unsupported
+  methods, mixed methods, unchanged/changed recovery tokens and redaction. These were
+  synthetic inputs with file output intercepted. Production client and server JS
+  contained no focused output markers. General authentication tests were not repeated.
+- All temporary observers retired. See section 16 for accepted recovery evidence.
+
+## 16. Task 22.6.5 verified evidence and remaining sign-off
+
+The following live results were supplied by the owner and corroborated by the
+saved sanitized outputs. No live authentication was repeated during this review.
+
+| Observation | Result |
+| --- | --- |
+| Controlled SDK renewal | originalVerified=true, renewedVerified=true. Original and renewed classifications PASSWORD, mixed=false, baseClaimsMatch=true and passwordClaimsMatch=true for both. newToken=true, laterIssue=true, laterExpiry=true, sameSession=true, sameSubject=true, localSignOutOk=true and passed=true. |
+| Live recovery exchange | verified=true, classification=RECOVERY, mixed=false, sessionValidFormat=true, baseClaimsMatch=true, passwordClaimsMatch=false. |
+| Immediately after manual password update | verified=true, classification=RECOVERY, mixed=false, passwordClaimsMatch=false, sameToken=true, sameSession=true, sameSubject=true. Owner confirmed successful recovery and subsequent ordinary password login. |
+
+### Recovery refresh evidence accepted
+
+The owner reported successful manual recovery and preserved three sanitized
+evidence files privately in Documents. Both preUpdate and postUpdate returned
+identical results on the combined live run.
+
+- beforeClassification and classification were RECOVERY.
+- beforeVerified, refreshAttempted, renewedVerified, passed, identityMatch,
+  baseClaimsMatch, newToken, laterIssue, sameSession and sameSubject were true.
+- beforeMixed, mixed and passwordClaimsMatch were false.
+
+Both stages issued new recovery-only tokens. The earlier unchanged token after
+update was a separate observation. The temporary probe and warning were removed.
+This closes the refresh evidence gate for the observed flows. Automatic browser
+renewal and the database authorization decisions remain separate. Reassess
+session-origin enforcement if Auth behavior changes or recovery can elevate.
+
+### Rehearsal accepted, live database acceptance pending
+
+Owner reported successful read-only baseline catalog verification in the development
+Supabase SQL Editor (Success. No rows returned). The rehearsed matrix requires both
+RPCs true for the enabled password owner, both false for invalid identity/session
+or disabled registry, and identity true with business false for recovery and mixed
+methods. The latter must still fail the complete read/write/RPC matrix. Identity
+alone is never permission to update a password or read data. Confirm the same
+decisions through the real Data API after coordinated deployment. No persistent
+branch creation is authorized.
+
+The rollback-only matrix now attempts settings and direct attendance inserts
+and updates under wrong-subject, unknown-session, recovery and mixed claims.
+Inserts must fail with insufficient privilege, updates must affect zero rows.
+After re-enable require unchanged settings, branch and attendance row fingerprints
+and exactly two audit events attributed to the owner.
+
+## 17. Task 22.6.8 — Development cutover acceptance
+
+Owner reports successful complete rollback-only rehearsal with approved evidence
+on PostgreSQL 17.12 Free, eight empty tables, reviewed event handlers and no
+sequence-backed business columns. Pre/post snapshots each had 262 rows with
+zero differences. Post-rollback catalog passed. These were simulated SQL claims.
+Option B permits one empty development cutover without full logical backup or
+isolated restore, accepting potential rebuild and account re-provisioning. Both
+remain mandatory before real data or production. Deployment completed per section 18.
+
+The development cutover and application checks passed. See section 18 for the final results.
+
+## 18. Tasks 22.6.9 and 22.6.10 - Development verification complete (28 December 2026)
+
+The owner confirmed successful development security migration deployment and post-deployment catalog verification. All five registry and authorization checks and all six application authorization tests passed. All eight business tables remained empty.
+
+Owner-confirmed live API results
+
+- Anonymous access passed all five denial checks covering both authorization RPCs, branches, the current employee view and the monthly salary report.
+- Authorized owner access passed both authorization checks, reads of eight tables and four reporting views, the reporting RPC and local sign-out.
+- Recovery session passed with identity=true, businessDenied=true, noVisibleRows=true, reportDenied=true, localSignOut=true and passed=true.
+
+Temporary verification tools were removed in E:\Development\staffbook. These checks do not establish cross-owner isolation with populated data or retained-token rejection after logout. Verified backup and restore remain mandatory before real data or production.

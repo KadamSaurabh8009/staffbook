@@ -1,3 +1,4 @@
+import { businessUser, passwordSubject } from "./identity";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
@@ -24,10 +25,25 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
-  // Refresh only. Protected operations must verify identity independently.
-  await supabase.auth.getClaims();
+  const subject = await passwordSubject(supabase).catch(() => null);
+  const path = request.nextUrl.pathname;
+  const recovery = ["/forgot-password", "/reset-password", "/auth/confirm"].includes(path);
+  let destination: string | undefined;
+  if (path === "/login") {
+    // A denial stays on login even if the next RPC transiently succeeds.
+    if (request.method === "GET" && request.nextUrl.searchParams.get("access") !== "denied" &&
+        await businessUser(supabase, subject)) destination = "/";
+  } else if (!recovery && !(await businessUser(supabase, subject))) {
+    destination = subject ? "/login?access=denied" : "/login";
+  }
 
-  const response = NextResponse.next({ request, headers: cacheHeaders });
+  const response = destination
+    ? NextResponse.redirect(new URL(destination, request.url), 303)
+    : NextResponse.next({ request, headers: cacheHeaders });
+  if (destination) {
+    response.headers.set("Cache-Control", "private, no-store");
+    cacheHeaders.forEach((value, name) => response.headers.set(name, value));
+  }
   for (const { name, value, options } of pending) {
     response.cookies.set(name, value, options);
   }

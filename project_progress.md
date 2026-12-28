@@ -1,6 +1,6 @@
 # StaffBook — Project Progress & AI Handover
 
-Last updated: 16 December 2026
+Last updated: 25 December 2026
 
 ## 1. Project overview
 
@@ -26,7 +26,7 @@ The objective is to build a simple and practical application, not a complex ente
 
 Local workspace:
 
-C:\Users\hp\Documents\staffbook
+E:\Development\staffbook
 
 GitHub repository:
 
@@ -136,8 +136,46 @@ Initial database deployment, core manual SQL verification, and Next.js Supabase 
 
 - Task 19 - Verified installed versions of `@supabase/supabase-js` 2.120.1 and `@supabase/ssr` 0.12.7 with Next.js 16.5.1.
 - Task 20 - Verified both public variable formats in ignored `.env.local` and confirmed trackable `.env.example` contains both variable names. Live credentials were not tested.
-- Task 21 - Added browser and request-scoped server clients in `src/lib/supabase/`, plus a `getClaims()` session refresh utility wired to `src/proxy.ts`. No login UI, redirects, or access enforcement yet.
+- Task 21 - Added browser and request-scoped server clients in `src/lib/supabase/`, plus a `getClaims()` session refresh utility wired to `src/proxy.ts`.
 - TypeScript, ESLint, and production build passed. Local matcher and simulated cookie refresh checks passed, including request forwarding, response cookies, and cache headers. Live session refresh remains unverified.
+- Task 22.1 - Owner-reported manual verification confirmed email authentication is enabled, public signup and anonymous sign-ins are disabled, and the owner account exists with a confirmed email.
+- Task 22.2 - Added responsive `/login` with required email and password validation, password visibility control, duplicate submission prevention, friendly errors, and Supabase `signInWithPassword`. Success redirects to `/`.
+- Automated checks passed for TypeScript, ESLint, and production build. Built markup checks confirmed required input types. Mocked submission checks covered loading, duplicate prevention, failure, retry, and redirect. Live login was subsequently verified manually.
+- Task 22.2 - Desktop login UI verified manually by the owner.
+- Task 22.5 - Password recovery implemented ahead of 22.3 and 22.4. Owner reports Supabase Site URL http://localhost:3001 and allowed redirects http://localhost:3001/auth/confirm and http://localhost:3001/reset-password. The request targets the fixed local callback. Update the trusted origin and allowlist before deployment.
+- Request from /forgot-password using the default email template. Only the newest request in the same browser profile has the matching PKCE verifier. Dashboard requests do not initiate this browser flow and are unsupported. Built-in mail is rate-limited and restricted to organization team addresses.
+- /auth/confirm redirects to /reset-password with a five-minute HttpOnly code cookie. Submission checks 12 characters and matching entries before exchanging the code. The server requires PASSWORD_RECOVERY and getUser(), updates the password, signs out locally and redirects to /login?reset=success. Recovery tokens stay in request memory. Request a fresh link after exchange failure or server password rejection.
+- Automated checks passed for TypeScript, ESLint, production build and local HTTP rendering/invalid callbacks. Installed SDK with mocked Auth responses passed generic request failure, PKCE challenge, weak/mismatched passwords, invalid exchange, identity check, update, local logout, redirect and replay checks. No email sent or real account changed.
+- Owner-confirmed manual results: router DNS caused the connectivity failure. Switching Windows to Google DNS restored Supabase access without SMTP or application changes. Recovery email received, password reset completed, and live owner login and redirect to / verified before Task 22.3.
+- Task 22.3 - Proxy requires verified password claims by default for application routes. Login redirects active users to /. Recovery pages and callback remain public. Refresh cookies and cache headers are preserved. The root page independently calls requireUser() to verify claims and active identity. Use this helper in future protected pages and operations. RLS remains the database authorization boundary.
+- Recovery request diagnostics are development-only with allowlisted codes and sanitized HTTP status. The public response remains generic.
+- TypeScript, ESLint and production build passed. Local production HTTP checks passed for anonymous root and future-route redirects, login, recovery pages and callback after fixing relative proxy redirects. Mocked checks passed for authenticated redirects, revoked users, recovery isolation, missing password claims, server verification, cookie forwarding and diagnostic sanitization.
+- Task 22.3 runtime fix - Reproduced the Next.js 16.5.1 unstable Date.now() error twice on authenticated / requests in development. Supabase getClaims() reads time in __loadSession and validateExp during prerendering. Added await io() from next/cache before authentication in requireUser() under the existing Suspense boundary. No authentication data cached. Cache Components and Partial Prefetching remain enabled.
+- Validation passed: TypeScript, ESLint, production build, 12 development HTTP checks using local mock Auth (including repeated authenticated renders without the diagnostic, guest redirects and recovery isolation), and mocked PKCE reset, sign-out and replay checks.
+- Task 22.3 approved. Owner confirmed all nine manual checks passed, including live login, persistence after refresh, both redirect directions and no remaining Date.now() or prerender errors.
+- Task 22.4 - Added verified POST logout using the request-scoped Supabase client and local scope. The temporary home button disables while pending and rechecks restored history pages. Success replaces the history entry with /login. A failed revocation after cookie removal displays a warning on login.
+- TypeScript, ESLint and production build passed. Production HTTP and headless Edge checks with synthetic sessions and mocked Auth confirmed local scope, one request on double-click, cookie deletion, Back and direct access protection, and the failed revocation warning. Mocked recovery exchange, update, sign-out and replay checks passed.
+- Task 22.4 approved. Owner reports all 10 logout tests passed, including device-specific logout. All nine route tests remain approved. Live login, recovery, persistence and logout worked without unexpected runtime errors.
+- Task 22.6 - Partial integration verification on 18 December. Live development settings matched expected email and signup restrictions. Publishable-key-only reads of eight tables, four views and two reporting functions all returned HTTP 401 / PostgreSQL 42501. No live data writes or account changes.
+- Task 22.6.2 Stage A - Temporary development diagnostics implemented on 22 December and removed on 24 December.
+- Stage A checks passed: TypeScript, ESLint, production build with opt-in set, browser/server output marker scan, default-off and production silence. Synthetic tests covered missing/malformed/unknown/mixed methods, changed and unchanged tokens, verification failure, listener cleanup and diagnostic failure isolation. Mocked Auth passed route, expiry refresh, cookie propagation, local logout and PKCE recovery regression tests.
+- Task 22.6.2 Stage B - Owner confirmed all eight workflows and observing every required stage. Shared evidence verified PASSWORD and protected access. Initial output was lost. Subsequent evidence is recorded under Task 22.6.5.
+- Task 22.6.3 (24 December) - Removed temporary probes, restored sanitized request diagnostics and tightened password-only method validation. Preserved request-time io(), Cache Components and Partial Prefetching.
+- Task 22.6.4A (24 December) - Prepared owner/privilege preflight checks, guarded candidate migration, rollback-only positive business fixtures and denial tests, plus recovery identity proposal and restoration requirements. No SQL executed or deployment approved.
+- Task 22.6.4B (25 December) - Prepared scripts/verify-renewal.mjs for a user-run, isolated SDK renewal check. Syntax, targeted lint and eight mocked cases passed. No live sign-in or renewal executed. Controlled SDK results cannot establish automatic browser/proxy renewal. Recovery diagnostics unchanged.
+- Task 22.6.5 final evidence - Owner confirmed the baseline catalog passed and manual recovery succeeded. Both preUpdate and postUpdate passed with verified new, later-issued RECOVERY tokens, matching identity, subject, session and base claims. No mixed methods or password match. Evidence accepted, three sanitized files preserved privately by owner in Documents. See DATABASE_TEST_PLAN.md section 16.
+- Removed temporary diagnostics, flag, forced refreshes and warning. Extended rollback-only direct settings and attendance denials, unchanged-row and audit checks. TypeScript, ESLint, production build and static SQL checks passed. Offline assembler retains a blocked evidence setting, one BEGIN and final ROLLBACK with no COMMIT.
+- Task 22.6.8 - Owner reports successful full rollback rehearsal with approved evidence on PostgreSQL 17.12 Free. Eight empty tables, event handlers reviewed, no sequence-backed business columns. Snapshots 262 rows each, zero differences, post-rollback catalog passed. Option B accepted for one empty development cutover without full logical backup or isolated restore. Rebuild and owner re-provisioning risk accepted. Verified backup and restore mandatory before real data or production.
+- Task 22.6.8 integration - Strict business authorization for login, proxy and protected pages, identity-only authorization for verified recovery and logout access on denial. TypeScript, ESLint, production build, 19 mocked paths and both offline template checks passed.
+- Task 22.6.9 - Owner confirmed successful development deployment, post-deployment catalog pass, all five registry and authorization existence checks true, eight empty business tables and all six live application authorization tests passed without runtime errors. Prepared isolated SDK and development-only recovery checks. Node syntax, TypeScript, ESLint, production build and 17 mocked cases passed. No live calls or SQL by agent. See DATABASE_TEST_PLAN.md section 18.
+- Task 22.6.5 (25 December) - Owner-supplied live evidence confirmed. Controlled SDK originalVerified, renewedVerified, baseClaimsMatch and passwordClaimsMatch true for PASSWORD, mixed false. newToken, laterIssue, laterExpiry, sameSession, sameSubject, localSignOutOk and passed true. This does not prove automatic proxy refresh.
+- Earlier recovery exchange verified RECOVERY, mixed false, sessionValidFormat and baseClaimsMatch true, passwordClaimsMatch false. Immediately after manual password update verified RECOVERY, mixed false, passwordClaimsMatch false, sameToken, sameSession and sameSubject true. Normal login succeeded.
+- Both authorization RPCs are deployed in development per owner. Retain the containment procedure in supabase/OWNER_SECURITY.md.
+- Local TypeScript, ESLint and production build passed. Mocked Auth checks passed for malformed/mixed methods, guarded routes, refresh, cookie propagation, local logout and PKCE recovery. Static comparison confirmed 15 policies, four invoker views, preserved baseline grants and unchanged function bodies outside the 12 RPC and two trigger authorization changes. No new live Auth or API testing.
+- TypeScript, ESLint, production build and local simulated Auth tests passed for routing, logout, cookie removal, failure handling, refresh, recovery isolation and PKCE reset. No privileged credentials, cached identities or sensitive application logs found in reviewed auth paths.
+- Task 22.6.10 (28 December 2026) - Development authentication and security milestone complete. The owner confirmed successful development security migration deployment and post-deployment catalog verification. All five registry and authorization checks and all six application authorization tests passed. All eight business tables remained empty. The owner confirmed all five anonymous denials, owner access to eight tables, four reporting views and the reporting RPC, and successful local sign-out. Recovery identity passed, business and report access were denied, no rows were visible and local sign-out passed. See DATABASE_TEST_PLAN.md section 18.
+- Removed the temporary CLI, recovery probe, flag and verification UI. ESLint and the production build passed. Standalone TypeScript passed after the build generated missing route types. Installation peer warnings did not recur during lint. No live tests repeated.
+- Pending checks include authenticated cross-owner isolation, owner-ID rejection, branch creation and retrieval, automatic browser renewal, retained-token behavior after logout, expired or reused links and mobile flows.
 
  **The application is not yet production-ready.**
 
@@ -145,7 +183,7 @@ Initial database deployment, core manual SQL verification, and Next.js Supabase 
 
 - **Completed (Manual SQL Editor, `ROLLBACK` test transactions):** Deployment of all 8 tables, 12 RPCs, 4 views, RLS/`FORCE RLS`, and core functional + simulated cross-owner/`anon` checks (detailed in `DATABASE_TEST_PLAN.md`).
 - **Pending before production readiness:**
-  1. Actual Supabase Auth / PostgREST API authentication verification (real owner login, verifying `ENABLE_SIGNUP = false`, and live session refresh).
+  1. Verify automatic browser renewal and residual token access after logout.
   2. Comprehensive negative/boundary tests (`NaN`/`Infinity`/`<= 0` rejections, retroactive/future-date rejections, column-level `UPDATE` restrictions, idempotency payload mismatch rejection, immutable payment trigger tests, branch deactivation guard, archived-gap attendance blocking).
   3. Concurrent database operations (`rpc_mark_all_full` vs transfer/archive, concurrent branch deactivation vs employee assignment, concurrent payment retries).
   4. Future-dated wage scheduling (`v_employees_current` isolation and Cases C/D) and mid-month transfer branch-reporting verification (`All Branches` vs single-branch non-double-counting, unmarked-only months, `v_pending_salary_reminders`).
@@ -154,8 +192,7 @@ Initial database deployment, core manual SQL verification, and Next.js Supabase 
 
 ## 9. Remaining development roadmap
 
-- Verify Supabase Auth settings (`ENABLE_SIGNUP = false`) and test real owner authentication, session refresh, and PostgREST access when approved.
-- Complete pending API auth, negative, concurrency, future-dated wage, and backup/restoration tests.
+- Complete remaining session, isolation, negative, concurrency, future-dated wage, and backup/restoration tests.
 - Implement responsive application layout.
 - Implement branch management.
 - Implement employee management.

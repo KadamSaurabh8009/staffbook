@@ -408,6 +408,8 @@ erDiagram
 
 ### 7.1 Defense-in-Depth Table Grants & RLS
 
+This section describes the initial migration. See section 15 for the pending authorization changes.
+
 RLS is enabled (`ENABLE ROW LEVEL SECURITY` + `FORCE ROW LEVEL SECURITY`) on all 8 tables, with **zero policies for `anon`**. Additionally, table-level SQL privileges (`GRANT` / `REVOKE`) ensure direct PostgREST calls **cannot bypass** controlled multi-table or immutable workflows:
 
 | Table | `authenticated` Table Grants | RLS Policies (`owner_id = auth.uid()`) | Write Path |
@@ -432,15 +434,15 @@ RLS is enabled (`ENABLE ROW LEVEL SECURITY` + `FORCE ROW LEVEL SECURITY`) on all
      2. Explicit authentication & ownership check as the first step:
         `v_owner_id := auth.uid(); IF v_owner_id IS NULL THEN RAISE EXCEPTION 'Unauthorized'; END IF;` and verifying `owner_id = v_owner_id` on every accessed row.
      3. Explicit permission restriction: `REVOKE ALL ON FUNCTION ... FROM PUBLIC; GRANT EXECUTE ON FUNCTION ... TO authenticated;`.
-2. **Batch / Read Functions & Reporting Views (`SECURITY INVOKER`):**
-   - `rpc_mark_all_full` runs as `SECURITY INVOKER` (executing under the caller's `authenticated` role and RLS).
+2. **Batch / Read Functions & Reporting Views:**
+   - `rpc_mark_all_full` uses `SECURITY DEFINER` for row locks. `rpc_upsert_attendance` and `rpc_get_monthly_salary_summary` use `SECURITY INVOKER`.
    - **Every PostgreSQL reporting view** (e.g., `v_employees_current`, `v_monthly_salary_summary`) **MUST** be created with `WITH (security_invoker = true)` so PostgreSQL 15+ enforces RLS as the invoking user rather than bypassing RLS as the view owner.
 
 ### 7.3 Cross-Owner Protection & Key Management
 
 - Composite foreign keys `(owner_id, employee_id)` and `(owner_id, branch_id)` make cross-owner row references impossible even at the SQL engine level.
 - **Authentication:** Owner-only email/password via Supabase Auth, provisioned administratively before deployment. Public sign-ups disabled (`ENABLE_SIGNUP = false`). Password reset supported via Supabase Auth email flow.
-- **Key Hygiene:** Only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are exposed to the browser. `SUPABASE_SERVICE_ROLE_KEY` is never exposed to the client or used for routine app requests.
+- **Key Hygiene:** Only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` are exposed to the browser. `SUPABASE_SERVICE_ROLE_KEY` is never exposed to the client or used for routine app requests.
 
 ---
 
@@ -571,7 +573,7 @@ Version 1 supports wage changes effective **today or a future date** (`p_effecti
 | `rpc_transfer_employee` | `DEFINER` | `employees`, `employee_branch_history` | Locks employee `FOR UPDATE`; executes Section 9.1 atomically. |
 | `rpc_change_wage` | `DEFINER` | `employee_wage_history` | Locks employee `FOR UPDATE`; executes Section 10 atomically. |
 | `rpc_deactivate_branch` | `DEFINER` | `branches` | Locks branch `FOR UPDATE`; rejects if active employees exist. |
-| `rpc_mark_all_full` | `INVOKER` | `attendance` | Rejects future `p_date`; inserts `'full'` for eligible unmarked employees with `ON CONFLICT DO NOTHING`. |
+| `rpc_mark_all_full` | `DEFINER` | `attendance` | Rejects future `p_date`; inserts `'full'` for eligible unmarked employees with `ON CONFLICT DO NOTHING`. |
 | `rpc_record_salary_payment` | `DEFINER` | `salary_payments` | Locks employee `FOR UPDATE`; enforces `amount > 0`, valid `salary_month` (1st of month), and idempotency via `UNIQUE (owner_id, idempotency_key)` (returning existing record if retried). |
 | `rpc_void_salary_payment` | `DEFINER` | `salary_payments` | Locks payment `FOR UPDATE`; verifies `owner_id = v_owner_id`, `is_voided = false`, non-empty `void_reason`; sets `is_voided = true, voided_at = now(), void_reason = trim(p_reason)`. Cannot be un-voided. |
 
@@ -586,7 +588,7 @@ Version 1 supports wage changes effective **today or a future date** (`p_effecti
    - Sets `NEW.branch_id` from that matching `employee_branch_history` row.
    - Verifies an `employee_wage_history` row covers `NEW.attendance_date`; raises exception if missing.
 4. **`trg_attendance_audit` (`AFTER INSERT OR UPDATE OR DELETE` on `attendance`, `SECURITY DEFINER`, `SET search_path = public, pg_temp`):**
-   - **Administrative Restoration Guard:** If `current_setting('staffbook.restoring', true) = 'true'` AND the session belongs to a privileged DB admin role (`pg_has_role(session_user, 'postgres', 'MEMBER')` / `current_user IN ('postgres', 'supabase_admin')`), skips inserting duplicate audit events so restored `attendance_audit_log` rows remain exact. Authenticated app sessions cannot bypass auditing.
+   - **Proposed administrative restoration guard (absent from both migrations, do not rely on it):** If `current_setting('staffbook.restoring', true) = 'true'` AND the session belongs to a privileged DB admin role (`pg_has_role(session_user, 'postgres', 'MEMBER')` / `current_user IN ('postgres', 'supabase_admin')`), skips inserting duplicate audit events so restored `attendance_audit_log` rows remain exact. Authenticated app sessions cannot bypass auditing.
    - On `INSERT`: logs `action = 'insert'`, `new_status = NEW.status`, `new_branch_id = NEW.branch_id`, `attendance_date = NEW.attendance_date`.
    - On `UPDATE`: logs `action = 'update'` whenever `OLD.status IS DISTINCT FROM NEW.status OR OLD.branch_id IS DISTINCT FROM NEW.branch_id OR OLD.attendance_date IS DISTINCT FROM NEW.attendance_date`, recording `previous_status`, `new_status`, `previous_branch_id`, `new_branch_id`, `previous_attendance_date`, and `attendance_date`.
    - On `DELETE`: logs `action = 'clear'`, `previous_status = OLD.status`, `previous_branch_id = OLD.branch_id`, `attendance_date = OLD.attendance_date`.
@@ -615,7 +617,7 @@ Version 1 supports wage changes effective **today or a future date** (`p_effecti
 4. **Secure Administrative Restoration Procedure:**
    - Performed only by a database administrator via privileged SQL/CLI (`psql` / Supabase SQL Editor) inside an explicit transaction:
      1. Provision or locate target owner UUID in `auth.users`; remap `owner_id` (and `changed_by`) if restoring into a new project/account.
-     2. Begin transaction and set `SET LOCAL staffbook.restoring = 'true';` (honored only for privileged admin roles in `trg_attendance_audit`).
+     2. Stop until a privileged restore path has been separately implemented and validated.
      3. Insert records in strict foreign-key order: `owner_settings` → `branches` → `employees` → `employee_branch_history` → `employee_wage_history` → `attendance` → `salary_payments` → `attendance_audit_log`.
      4. Verify row counts, exclusion constraints, and sample monthly salary totals before `COMMIT`.
 
@@ -659,3 +661,47 @@ All previously open business and technical questions from `PROJECT_SPEC.md` and 
 ### Pre-Migration Readiness Checklist (Next Step)
 - Confirm whether the pre-existing prototype files (`app/api/*`, `components/dashboard/*`, `lib/backend/*`, `supabase/schema.sql`, `supabase/seed.sql`) and unused packages (`bcryptjs`, `@vercel/analytics`) should be archived/removed before creating StaffBook's Phase 1 SQL migrations.
 - Confirm Supabase project configuration (`ENABLE_SIGNUP = false`, owner account provisioning, and backup tier) prior to production launch.
+
+## 15. Task 22.6.3 proposed authorization delta (not deployed)
+
+The deployed baseline is described above. The separate 20261224000100 migration
+supersedes its authorization rules only after approval and deployment.
+
+- One administrator-controlled row in staffbook_private.staffbook_owner maps
+  authorized_user_id to business_owner_id. Both initially equal the existing owner.
+  The schema must remain outside the exposed schemas. A boolean primary key constrained
+  to true allows at most one row. Missing or disabled means denial. No direct client
+  grants or client provisioning path. The definer resolver must have a trusted owner.
+- business_owner_id() consumes trusted PostgREST request claims, matches auth.uid()
+  to the confirmed, enabled, unbanned account, checks role, explicit non-anonymous state,
+  expiration, UUID shape and session ownership, and looks up auth.sessions by primary
+  key with a not_after check. Invalid inputs yield no business key. It assumes gateway
+  signature, issuer and audience validation. Never let clients set the database claim
+  context. The scalar password_only() accepts a nonempty homogeneous array of password
+  strings or method objects, validating timestamps when present. Any recovery, mixed,
+  unknown or malformed method fails closed. Both formats are provisional pending live
+  evidence. No authorization is inferred from refresh events or editable metadata.
+- Existing policies retain USING and WITH CHECK per command. All eight tables retain
+  forced RLS. The 15 policies compare owner_id with a scalar subquery so PostgreSQL
+  can use a statement init plan. All four reporting views stay security invoker.
+  Denied reads can yield empty results. All 12 RPCs call require_business_owner_id()
+  before work, including ten definers and two invokers. Denied RPCs raise 42501.
+  The business-date utility remains independent and exposes no business records.
+- Both privileged attendance triggers check the mapped owner. The audit actor remains
+  auth.uid(). The other three non-definer triggers and existing financial validations
+  are unchanged. The migration does not implement the proposed administrative restore
+  bypass in section 12. Privileged restores need a separately reviewed procedure;
+  ordinary unauthenticated trigger writes now fail. No client-set restoration flag
+  confers authority.
+- The session lookup blocks subsequent statements once a revoked session disappears.
+  JWT expiry, configured inactivity limits and actual deletion of a session row are
+  distinct. An existing session row alone cannot prove all timeout rules. Long-running
+  statements and older snapshots may observe prior state. No cross-request caching.
+  Benchmark query plans, repeated view references, per-row trigger and default calls,
+  bulk attendance marking, Auth joins and lock time before release.
+- Application cutover, grant review, stable-key owner replacement and rollback are
+  detailed in [the operations guide](supabase/OWNER_SECURITY.md). Future modules must
+  enforce the authorization RPC server-side, derive business ownership from the database
+  and never substitute the login ID after a replacement. The private registry is
+  administrative configuration, excluded from end-user exports. Protect and verify its
+  mapping separately during restoration.

@@ -1,3 +1,6 @@
+import { io } from "next/cache";
+import { redirect } from "next/navigation";
+import { businessUser, passwordSubject } from "./identity";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
@@ -27,4 +30,15 @@ export async function createClient() {
       },
     },
   );
+}
+
+/** Call inside each protected page or operation before accessing private data. */
+export async function requireUser() {
+  // Supabase checks session and JWT expiry against the current time.
+  await io();
+  const client = await createClient();
+  const subject = await passwordSubject(client).catch(() => null);
+  const user = await businessUser(client, subject);
+  if (!user) redirect("/login?access=denied");
+  return user;
 }
